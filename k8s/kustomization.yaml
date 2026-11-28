@@ -5,16 +5,16 @@ kind: Kustomization
 namespace: cours
 
 resources:
-  - namespace.yaml
-  - secret.yaml
-  - postgres.yaml
-  - strapi.yaml
-  - front.yaml
+- namespace.yaml
+- secret.yaml
+- postgres.yaml
+- strapi.yaml
+- front.yaml
 
 images:
-  - name: cours-front
-    newName: ghcr.io/wissemwis/devops2-tp5-front
-    newTag: "0.2.0"
-  - name: cours-strapi
-    newName: ghcr.io/wissemwis/devops2-tp5-strapi
-    newTag: "0.2.0"
+- name: cours-front
+  newName: ghcr.io/firastaktak/cours-front
+  newTag: 0.3.0
+- name: cours-strapi
+  newName: ghcr.io/wissemwis/devops2-tp5-strapi
+  newTag: 0.2.0
