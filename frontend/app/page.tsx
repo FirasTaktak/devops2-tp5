@@ -36,7 +36,7 @@ export default function Home() {
         <div className="container">
           <div>
             <div className="eyebrow">Module ECUE733 · Site pédagogique</div>
-            <h1>Les cours du module DevOps 2</h1>
+            <h1>Les cours DevOps 2 — livrés par GitOps</h1>
             <p className="lead">
               De Git au déploiement continu : retrouvez chaque séance, sa durée, son niveau et ses notions clés.
             </p>
