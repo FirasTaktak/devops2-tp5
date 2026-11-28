@@ -10,7 +10,7 @@
 
 - *Provide Node & npm* est remplacé par `actions/setup-node@v7` avec `node-version: 22` et le cache npm. `actions/checkout@v7` remplace la récupération du code source de Jenkins.
 - L'étape shell est remplacée par les trois étapes `run` : `npm ci`, `npm run lint` et `npm run test:unit`, exécutées dans `frontend/` grâce à `defaults.run.working-directory`.
-- Il n'y a pas d'étape JUnit dédiée dans ce TP : le runner affiche directement les résultats et l'annotation de l'échec dans l'onglet *Checks* du run GitHub. Pour publier un rapport JUnit/XML, il faudrait générer ce rapport puis l'uploader avec `actions/upload-artifact`.
+- Il n'y a pas d'étape JUnit dédiée dans ce TP : le runner affiche directement les résultats et l'annotation de l'échec dans le résumé (*Summary*) du run GitHub, section *Annotations*. Pour publier un rapport JUnit/XML, il faudrait générer ce rapport puis l'uploader avec `actions/upload-artifact`.
 - La machine est un *runner* éphémère `ubuntu-latest` fourni par GitHub, pas un agent installé sur mon poste.
 
 **Q2.** À quoi sert `cache: npm` ? Pourquoi `npm ci` et pas `npm install` en intégration continue ?
@@ -47,11 +47,11 @@ C'est **Argo CD**, installé dans le cluster, qui **tire** (*pull*) l'état voul
 
 **Q9.** Après `kubectl scale … --replicas=3`, que s'est-il passé ? Dans quel cas `selfHeal` est-il précieux, dans quel cas est-il gênant ?
 
-Argo CD a détecté la dérive et a ramené le Deployment à **2** répliques, la valeur déclarée dans Git ; les événements de l'application montraient une synchronisation automatique réussie. `selfHeal` est précieux pour empêcher toute modification manuelle non tracée et garantir que le cluster correspond exactement à Git. Il est gênant quand on veut expérimenter, faire un hotfix temporaire ou déboguer directement dans le cluster : la correction est écrasée, il faut passer par un commit. Pour passer à 3 répliques durablement, j'ai modifié `k8s/front.yaml` dans Git.
+Argo CD a détecté la dérive et a ramené le Deployment à **2** répliques, la valeur déclarée dans Git ; les événements de l'application montraient une synchronisation automatique réussie. `selfHeal` est précieux pour empêcher toute modification manuelle non tracée et garantir que le cluster correspond exactement à Git. Il est gênant quand on veut expérimenter, faire un hotfix temporaire ou déboguer directement dans le cluster : la correction est écrasée, il faut passer par un commit. Pour passer à 3 répliques durablement, j'ai modifié `k8s/front.yaml` dans Git. La capture `argocd-selfheal.png` a été refaite à la fin du TP, alors que Git déclarait 3 répliques : après un passage manuel à 5, Argo CD a ramené le front à 3 (synchronisation automatique de 11 h 45, sans nouveau commit).
 
 **Q10.** Pourquoi a-t-on réglé l'intervalle de lecture de Git à 30 s ? Comment Argo CD serait-il prévenu d'un commit en entreprise ?
 
-Pour avoir un retour rapide pendant le TP (la valeur par défaut est 3 min), tout en gardant une boucle de sécurité même sans notification. En entreprise, on configure un **webhook GitHub** vers Argo CD (ou le contrôleur `argocd-notifications`) pour déclencher un refresh immédiat à chaque push, avec la polling périodique comme filet de sécurité.
+Pour avoir un retour rapide pendant le TP (la valeur par défaut est 3 min), tout en gardant une boucle de sécurité même sans notification. En entreprise, on configure un **webhook GitHub** vers l'API server d'Argo CD (`/api/webhook`) pour déclencher un refresh immédiat à chaque push, avec la polling périodique comme filet de sécurité.
 
 ## Partie 4 — Release de bout en bout
 
@@ -78,7 +78,7 @@ Le job **ci / tests** est passé au rouge (le tri inversé casse le test « trie
 
 **Q14.** Rollback par `git revert` ou par le bouton *Rollback* d'Argo CD : pourquoi Git ? Que montre `git log --oneline k8s/kustomization.yaml` ?
 
-Le bouton *Rollback* d'Argo CD ne modifierait que le cluster ; avec la synchronisation automatique et `selfHeal`, Argo CD reviendrait quelques secondes plus tard à l'état décrit par Git. `git revert` crée au contraire un nouveau commit qui réécrit la version voulue dans Git : c'est la source de vérité, l'historique reste auditable et le rollback survit à la prochaine réconciliation.
+Le bouton *Rollback* d'Argo CD redéploie une version précédente sans toucher à Git ; avec la synchronisation automatique, Argo CD le refuse. Même en la désactivant, Git décrirait toujours la `0.3.0`, qui reviendrait à la prochaine synchronisation. `git revert` crée au contraire un nouveau commit qui réécrit la version voulue dans Git : c'est la source de vérité, l'historique reste auditable et le rollback survit à la prochaine réconciliation.
 `git log --oneline k8s/kustomization.yaml` montre notamment `35baa7c Livre ghcr.io/firastaktak/cours-front:0.3.0` puis `fcab73f Revert "Livre ghcr.io/firastaktak/cours-front:0.3.0"`, ce qui ramène `newName: ghcr.io/wissemwis/devops2-tp5-front` et `newTag: "0.2.0"`.
 
 **Q15.** Pourquoi `ImagePullBackOff` quand le package est privé ? Comment déployer depuis un registre privé ?
@@ -96,7 +96,7 @@ Pour démarrer un pod, le kubelet de minikube récupère l'image depuis GHCR san
 | Docker Compose | Kubernetes | Compose est très lisible en local ; Kubernetes apporte le scaling, l'auto-guérison, les volumes persistants et un modèle déclaratif proche de la prod. |
 | Nexus | GHCR | Nexus sert de proxy/artifacts privé en entreprise ; GHCR est intégré à GitHub et fonctionne ici sans infrastructure supplémentaire avec `GITHUB_TOKEN`. |
 
-Pour **notre application**, j'utiliserais **Kustomize** : les manifests sont simples, `kubectl apply -k` suffit, et `kustomize edit set image` change une seule ligne de version sans langage de template. Pour **installer Argo CD**, je préférerais le **chart Helm** officiel : il regroupe de nombreux objets et expose les paramètres (version, ingress, RBAC, réplicas) sous forme de values, avec gestion des releases. Le script du TP utilise les manifests YAML épinglés `v3.6.3`, ce qui reste reproductible.
+Pour **notre application**, j'utiliserais **Kustomize** : les manifests sont simples, `kubectl apply -k` suffit, et `kustomize edit set image` met à jour automatiquement l'entrée `images` sans langage de template. Pour **installer Argo CD**, je préférerais le **chart Helm** officiel : il regroupe de nombreux objets et expose les paramètres (version, ingress, RBAC, réplicas) sous forme de values, avec gestion des releases. Le script du TP utilise les manifests YAML épinglés `v3.6.3`, ce qui reste reproductible.
 
 **Q17.** Les tests E2E Playwright ne font pas partie de la chaîne. Où les placeriez-vous dans une chaîne GitOps ?
 
