@@ -9,7 +9,6 @@ resources:
   - secret.yaml
   - postgres.yaml
   - strapi.yaml
-  - front.yaml
 
 images:
   - name: cours-front
